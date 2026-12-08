@@ -1,0 +1,32 @@
+name: authz-matrix
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  access-control-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install flask==3.0.3
+
+      - name: Vulnerable mode must FAIL the matrix (proves the test catches IDOR/BFLA)
+        run: |
+          SECURE=0 python app/app.py > /tmp/vuln.log 2>&1 &
+          sleep 3
+          if python scripts/authz_matrix.py http://localhost:5000; then
+            echo "::error::matrix passed against vulnerable app — test is broken"; exit 1
+          fi
+          kill %1
+
+      - name: Secure mode must PASS the matrix (gate)
+        run: |
+          SECURE=1 python app/app.py > /tmp/secure.log 2>&1 &
+          sleep 3
+          python scripts/authz_matrix.py http://localhost:5000

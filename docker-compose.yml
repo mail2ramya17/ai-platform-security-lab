@@ -1,0 +1,43 @@
+services:
+  api:
+    build: ./app
+    environment:
+      SECURE: "${SECURE:-0}"
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"python","service":"ai-api"}]'
+    networks: [internal]
+
+  # Edge WAF: nginx + ModSecurity + OWASP Core Rule Set (local stand-in for Cloudflare)
+  waf:
+    image: owasp/modsecurity-crs:nginx
+    depends_on: [api]
+    ports: ["8080:8080"]
+    environment:
+      BACKEND: http://api:5000
+      PARANOIA: "1"
+      ANOMALY_INBOUND: "5"
+      MODSEC_RULE_ENGINE: "${WAF_MODE:-On}"   # DetectionOnly = log-only rollout
+    volumes:
+      - ./waf/custom-rules.conf:/etc/modsecurity.d/owasp-crs/rules/REQUEST-900-EXCLUSION-RULES-BEFORE-CRS.conf:ro
+    labels:
+      com.datadoghq.ad.logs: '[{"source":"modsecurity","service":"edge-waf"}]'
+    networks: [internal]
+
+  # Optional: Datadog agent (free trial). Start with: docker compose --profile datadog up -d
+  datadog:
+    profiles: ["datadog"]
+    image: gcr.io/datadoghq/agent:7
+    environment:
+      DD_API_KEY: "${DD_API_KEY}"
+      DD_SITE: "${DD_SITE:-datadoghq.com}"
+      DD_LOGS_ENABLED: "true"
+      DD_LOGS_CONFIG_CONTAINER_COLLECT_ALL: "true"
+      DD_CONTAINER_EXCLUDE: "name:datadog"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /proc/:/host/proc/:ro
+      - /sys/fs/cgroup/:/host/sys/fs/cgroup:ro
+    networks: [internal]
+
+networks:
+  internal: {}

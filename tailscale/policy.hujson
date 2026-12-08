@@ -1,0 +1,30 @@
+// Tailscale ACL: least-privilege ZTNA for a distributed engineering team.
+// Paste into the admin console (free tier) and use the built-in "tests" to prove it.
+{
+  "groups": {
+    "group:eng":      ["alice@example.com"],
+    "group:sre":      ["root@example.com"],
+    "group:security": ["ramya@example.com"]
+  },
+  "tagOwners": {
+    "tag:prod-db":  ["group:sre"],
+    "tag:staging":  ["group:sre"],
+    "tag:ci":       ["group:sre"]
+  },
+  // Only Jamf-managed, posture-compliant devices get prod access (device posture)
+  "postures": {
+    "posture:managed": ["node:tsReleaseTrack == 'stable'", "custom:jamfManaged == true"]
+  },
+  "acls": [
+    {"action": "accept", "src": ["group:eng"], "dst": ["tag:staging:443,22"]},
+    {"action": "accept", "src": ["group:sre"], "dst": ["tag:prod-db:5432"], "srcPosture": ["posture:managed"]},
+    {"action": "accept", "src": ["group:security"], "dst": ["*:443"]}
+  ],
+  "ssh": [
+    {"action": "check", "src": ["group:sre"], "dst": ["tag:prod-db"], "users": ["ubuntu"], "checkPeriod": "12h"}
+  ],
+  "tests": [
+    {"src": "alice@example.com", "accept": ["tag:staging:443"], "deny": ["tag:prod-db:5432"]},
+    {"src": "root@example.com",  "accept": ["tag:prod-db:5432"]}
+  ]
+}
